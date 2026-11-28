@@ -1,38 +1,31 @@
 extends Node
-## Central settings store. Persists to user://settings.cfg and exposes
-## simple EN/AR strings for menu text.
+## Central settings store for "المنسيّون | THE HOLLOW".
+## Persists to user://settings.cfg and exposes bilingual UI strings.
+## The main action buttons carry both languages inline (per the design
+## mockups); this dictionary drives the labels that follow the toggle.
 
 signal settings_changed
+signal language_changed
 
 const SAVE_PATH := "user://settings.cfg"
 
 const STRINGS := {
 	"en": {
-		"continue": "CONTINUE",
-		"new_game": "NEW GAME",
-		"chapters": "CHAPTERS",
-		"settings": "SETTINGS",
-		"extras": "EXTRAS",
-		"exit": "EXIT",
-		"subtitle": "SOME PLACES DON'T LET YOU LEAVE.",
-		"no_save": "NO SAVED GAME FOUND",
 		"master_volume": "MASTER VOLUME",
-		"music_volume": "MUSIC VOLUME",
+		"ambient_volume": "AMBIENT VOLUME",
 		"sfx_volume": "SFX VOLUME",
 		"quality": "GRAPHICS QUALITY",
-		"sensitivity": "CAMERA SENSITIVITY",
+		"cinematic_fog": "CINEMATIC FOG",
+		"sensitivity": "LOOK SENSITIVITY",
+		"invert_y": "INVERT Y-AXIS",
 		"language": "LANGUAGE",
-		"apply": "APPLY",
 		"back": "BACK",
-		"new_game_confirm": "Start a new game?\nAny existing save will be overwritten.",
-		"yes": "YES",
-		"no": "NO",
-		"exit_confirm": "Leave THE HOLLOW?",
-		"locked": "LOCKED",
-		"available": "AVAILABLE",
-		"chapter": "CHAPTER",
-		"documents": "DOCUMENTS",
-		"game_info": "GAME INFORMATION",
+		"select": "SELECT",
+		"quit_confirm": "ARE YOU SURE?\nYOU WILL LOSE UNSAVED PROGRESS.",
+		"yes_quit": "YES, QUIT",
+		"no_cancel": "NO, CANCEL",
+		"loading": "LOADING ENVIRONMENT...",
+		"under_dev": "THIS MAP IS UNDER DEVELOPMENT",
 		"paused": "PAUSED",
 		"resume": "RESUME",
 		"main_menu": "MAIN MENU",
@@ -44,31 +37,21 @@ const STRINGS := {
 		"door_open": "The heavy door grinds open...",
 	},
 	"ar": {
-		"continue": "متابعة",
-		"new_game": "لعبة جديدة",
-		"chapters": "الفصول",
-		"settings": "الإعدادات",
-		"extras": "إضافات",
-		"exit": "خروج",
-		"subtitle": "أماكن لا تدعك ترحل.",
-		"no_save": "لا توجد لعبة محفوظة",
 		"master_volume": "الصوت الرئيسي",
-		"music_volume": "مستوى الموسيقى",
+		"ambient_volume": "صوت الأجواء",
 		"sfx_volume": "المؤثرات الصوتية",
 		"quality": "جودة الرسوميات",
-		"sensitivity": "حساسية الكاميرا",
+		"cinematic_fog": "الضباب السينمائي",
+		"sensitivity": "حساسية النظر",
+		"invert_y": "عكس المحور العمودي",
 		"language": "اللغة",
-		"apply": "تطبيق",
 		"back": "رجوع",
-		"new_game_confirm": "بدء لعبة جديدة؟\nسيتم الكتابة فوق أي حفظ موجود.",
-		"yes": "نعم",
-		"no": "لا",
-		"exit_confirm": "ترغب في مغادرة THE HOLLOW؟",
-		"locked": "مقفل",
-		"available": "متاح",
-		"chapter": "الفصل",
-		"documents": "الوثائق",
-		"game_info": "معلومات اللعبة",
+		"select": "اختيار",
+		"quit_confirm": "هل أنت متأكد؟\nستفقد أي تقدم غير محفوظ.",
+		"yes_quit": "نعم، خروج",
+		"no_cancel": "لا، إلغاء",
+		"loading": "جارٍ تحميل البيئة...",
+		"under_dev": "هذه الخريطة قيد التطوير",
 		"paused": "إيقاف مؤقت",
 		"resume": "استئناف",
 		"main_menu": "القائمة الرئيسية",
@@ -81,11 +64,13 @@ const STRINGS := {
 	},
 }
 
-var master_volume: float = 80.0
-var music_volume: float = 65.0
+var master_volume: float = 85.0
+var ambient_volume: float = 70.0
 var sfx_volume: float = 80.0
 var quality: String = "Medium"
+var cinematic_fog: bool = true
 var camera_sensitivity: float = 50.0
+var invert_y: bool = false
 var language: String = "en"
 
 
@@ -99,36 +84,41 @@ func load_settings() -> void:
 	if cfg.load(SAVE_PATH) != OK:
 		return
 	master_volume = cfg.get_value("audio", "master", master_volume)
-	music_volume = cfg.get_value("audio", "music", music_volume)
+	ambient_volume = cfg.get_value("audio", "ambient", ambient_volume)
 	sfx_volume = cfg.get_value("audio", "sfx", sfx_volume)
 	quality = cfg.get_value("video", "quality", quality)
+	cinematic_fog = cfg.get_value("video", "cinematic_fog", cinematic_fog)
 	camera_sensitivity = cfg.get_value("controls", "sensitivity", camera_sensitivity)
+	invert_y = cfg.get_value("controls", "invert_y", invert_y)
 	language = cfg.get_value("general", "language", language)
 
 
 func save_settings() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("audio", "master", master_volume)
-	cfg.set_value("audio", "music", music_volume)
+	cfg.set_value("audio", "ambient", ambient_volume)
 	cfg.set_value("audio", "sfx", sfx_volume)
 	cfg.set_value("video", "quality", quality)
+	cfg.set_value("video", "cinematic_fog", cinematic_fog)
 	cfg.set_value("controls", "sensitivity", camera_sensitivity)
+	cfg.set_value("controls", "invert_y", invert_y)
 	cfg.set_value("general", "language", language)
 	cfg.save(SAVE_PATH)
-	settings_changed.emit()
 
 
 func apply_audio() -> void:
 	_set_bus("Master", master_volume)
-	_set_bus("Music", music_volume)
+	_set_bus("Ambient", ambient_volume)
+	_set_bus("Music", 100.0)
 	_set_bus("SFX", sfx_volume)
 
 
-func _set_bus(bus_name: String, value: float) -> void:
-	var idx := AudioServer.get_bus_index(bus_name)
-	if idx >= 0:
-		AudioServer.set_bus_volume_db(idx, linear_to_db(clampf(value / 100.0, 0.0001, 1.0)))
-		AudioServer.set_bus_mute(idx, value <= 0.0)
+func set_language(lang: String) -> void:
+	if language == lang:
+		return
+	language = lang
+	save_settings()
+	language_changed.emit()
 
 
 func is_low_quality() -> bool:
@@ -137,3 +127,10 @@ func is_low_quality() -> bool:
 
 func is_high_quality() -> bool:
 	return quality == "High"
+
+
+func _set_bus(bus_name: String, value: float) -> void:
+	var idx := AudioServer.get_bus_index(bus_name)
+	if idx >= 0:
+		AudioServer.set_bus_volume_db(idx, linear_to_db(clampf(value / 100.0, 0.0001, 1.0)))
+		AudioServer.set_bus_mute(idx, value <= 0.0)
