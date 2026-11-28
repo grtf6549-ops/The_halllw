@@ -1,13 +1,44 @@
 extends Node
-## Save/load and chapter flow. Stores a single "last save" slot the
-## CONTINUE button reads from.
+## Save/progress + registries for maps and characters.
 
 const SAVE_PATH := "user://save_game.cfg"
-const CHAPTER_TOTAL := 5
 
-var current_chapter: int = 1
-var unlocked_chapter: int = 1
-var gameplay_ready := true
+const MAPS := [
+	{"id": "forest", "label": "الغابة | FOREST"},
+	{"id": "house", "label": "المنزل | HOUSE"},
+	{"id": "hospital", "label": "المستشفى | HOSPITAL"},
+	{"id": "sewers", "label": "المجاري | SEWERS"},
+]
+
+const CHARACTERS := [
+	{"id": "female", "label": "الناجية | FEMALE SURVIVOR"},
+	{"id": "male", "label": "الناجي | MALE SURVIVOR"},
+]
+
+var current_map: String = "hospital"
+var selected_character: String = "female"
+
+
+func map_label(map_id: String) -> String:
+	for m in MAPS:
+		if m["id"] == map_id:
+			return m["label"]
+	return map_id.to_upper()
+
+
+func character_label(character_id: String) -> String:
+	for c in CHARACTERS:
+		if c["id"] == character_id:
+			return c["label"]
+	return character_id.to_upper()
+
+
+## Returns the playable scene for a map, or "" when the environment is not
+## connected yet (next step). Only Hospital exists today.
+func map_scene_path(map_id: String) -> String:
+	if map_id == "hospital":
+		return "res://scenes/game/level_01.tscn"
+	return ""
 
 
 func has_save() -> bool:
@@ -16,9 +47,9 @@ func has_save() -> bool:
 
 func save_game() -> void:
 	var cfg := ConfigFile.new()
-	cfg.set_value("save", "chapter", current_chapter)
+	cfg.set_value("save", "map", current_map)
+	cfg.set_value("save", "character", selected_character)
 	cfg.set_value("save", "saved_at", Time.get_datetime_string_from_system())
-	cfg.set_value("progress", "unlocked_chapter", unlocked_chapter)
 	cfg.save(SAVE_PATH)
 
 
@@ -28,28 +59,6 @@ func load_last_save() -> bool:
 	var cfg := ConfigFile.new()
 	if cfg.load(SAVE_PATH) != OK:
 		return false
-	current_chapter = int(cfg.get_value("save", "chapter", 1))
-	unlocked_chapter = int(cfg.get_value("progress", "unlocked_chapter", 1))
+	current_map = String(cfg.get_value("save", "map", "hospital"))
+	selected_character = String(cfg.get_value("save", "character", "female"))
 	return true
-
-
-func start_new_game() -> void:
-	current_chapter = 1
-	unlocked_chapter = maxi(unlocked_chapter, 1)
-	save_game()
-
-
-func complete_chapter(chapter: int) -> void:
-	unlocked_chapter = maxi(unlocked_chapter, mini(chapter + 1, CHAPTER_TOTAL))
-	current_chapter = mini(chapter + 1, CHAPTER_TOTAL)
-	save_game()
-
-
-func chapter_scene_path(chapter: int) -> String:
-	if chapter == 1:
-		return "res://scenes/game/level_01.tscn"
-	return ""
-
-
-func chapter_title(chapter: int) -> String:
-	return "%s %d — ASHGROVE WARD" % [SettingsManager.text("chapter"), chapter]
