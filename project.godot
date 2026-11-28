@@ -6,8 +6,8 @@ config_version=5
 
 [application]
 
-config/name="THE HOLLOW"
-config/description="Realistic psychological survival horror."
+config/name="المنسيّون | THE HOLLOW"
+config/description="Realistic psychological survival horror. Developed by Dz Rio."
 run/main_scene="res://scenes/ui/main_menu.tscn"
 config/features=PackedStringArray("4.4", "Mobile")
 config/icon="res://icon.svg"
