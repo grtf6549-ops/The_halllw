@@ -1,33 +1,27 @@
 extends Node
-## Procedural audio. All streams are synthesized at startup so the
-## project ships with no external audio dependencies and no missing paths.
+## Procedural audio for "المنسيّون | THE HOLLOW".
+## Calm, haunting dark-ambient loop (soft low pads) synthesized at startup —
+## no external files, no radio static, no harsh noise. Wired to the
+## Master / Ambient / SFX buses.
 
-const CLICK_HZ := 720.0
 const SAMPLE_RATE := 22050
 
-var _ambience_player: AudioStreamPlayer
-var _wind_player: AudioStreamPlayer
+var _ambient_player: AudioStreamPlayer
 var _click_player: AudioStreamPlayer
 var _confirm_player: AudioStreamPlayer
-
-var _ambience_started := false
+var _ambient_on := false
 
 
 func _ready() -> void:
+	_ensure_bus("Ambient")
 	_ensure_bus("Music")
 	_ensure_bus("SFX")
 	SettingsManager.apply_audio()
 
-	_ambience_player = AudioStreamPlayer.new()
-	_ambience_player.bus = "Music"
-	_ambience_player.stream = _make_hospital_ambience()
-	add_child(_ambience_player)
-
-	_wind_player = AudioStreamPlayer.new()
-	_wind_player.bus = "Music"
-	_wind_player.volume_db = -8.0
-	_wind_player.stream = _make_wind_loop()
-	add_child(_wind_player)
+	_ambient_player = AudioStreamPlayer.new()
+	_ambient_player.bus = "Ambient"
+	_ambient_player.stream = _make_dark_pads()
+	add_child(_ambient_player)
 
 	_click_player = AudioStreamPlayer.new()
 	_click_player.bus = "SFX"
@@ -48,29 +42,23 @@ func _ensure_bus(bus_name: String) -> void:
 		AudioServer.set_bus_send(idx, "Master")
 
 
-func start_menu_audio() -> void:
-	_ambience_started = true
-	_ambience_player.volume_db = 0.0
-	_wind_player.volume_db = -8.0
-	_ambience_player.play()
-	_wind_player.play()
-
-
-func stop_menu_audio() -> void:
-	if _ambience_started:
-		_ambience_started = false
+func start_ambient() -> void:
+	if not _ambient_on:
+		_ambient_on = true
+		_ambient_player.volume_db = 0.0
+		_ambient_player.play()
+	else:
 		var t := create_tween()
-		t.set_parallel(true)
-		t.tween_property(_ambience_player, "volume_db", -40.0, 1.2)
-		t.tween_property(_wind_player, "volume_db", -40.0, 1.2)
-		t.chain().tween_callback(_stop_all_ambience)
+		t.tween_property(_ambient_player, "volume_db", 0.0, 1.0)
 
 
-func _stop_all_ambience() -> void:
-	_ambience_player.stop()
-	_wind_player.stop()
-	_ambience_player.volume_db = 0.0
-	_wind_player.volume_db = -8.0
+func stop_ambient(fade := 1.0) -> void:
+	if not _ambient_on:
+		return
+	_ambient_on = false
+	var t := create_tween()
+	t.tween_property(_ambient_player, "volume_db", -40.0, fade)
+	t.tween_callback(_ambient_player.stop)
 
 
 func play_click() -> void:
@@ -101,7 +89,7 @@ func _make_click() -> AudioStreamWAV:
 	for i in frames:
 		var t := float(i) / SAMPLE_RATE
 		var env := pow(1.0 - float(i) / frames, 3.0)
-		var v := sin(TAU * CLICK_HZ * t) * env * 0.35
+		var v := sin(TAU * 720.0 * t) * env * 0.35
 		pcm.encode_s16(i * 2, int(clampf(v, -1.0, 1.0) * 32767.0))
 	return _wav_from(pcm, false)
 
@@ -119,38 +107,23 @@ func _make_confirm() -> AudioStreamWAV:
 	return _wav_from(pcm, false)
 
 
-func _make_wind_loop() -> AudioStreamWAV:
-	var seconds := 6.0
+## Seamless 14-second loop of slow, low, soft pads: three detuned sines with
+## gentle amplitude drift. Loop-safe: every frequency (including the drift
+## LFOs) is an integer multiple of 1/14 Hz, so all phases complete exactly
+## at the loop point — no crossfade needed.
+func _make_dark_pads() -> AudioStreamWAV:
+	var seconds := 14.0
 	var frames := int(SAMPLE_RATE * seconds)
 	var pcm := PackedByteArray()
 	pcm.resize(frames * 2)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 1337
-	var prev := 0.0
-	var lfo_phase := 0.0
-	for i in frames:
-		lfo_phase += TAU / (SAMPLE_RATE * 2.7)
-		var gust := 0.55 + 0.45 * sin(lfo_phase) * sin(lfo_phase * 0.37)
-		prev = lerpf(prev, rng.randf_range(-1.0, 1.0), 0.02)
-		var v := prev * gust * 0.5
-		pcm.encode_s16(i * 2, int(clampf(v, -1.0, 1.0) * 32767.0))
-	return _wav_from(pcm, true)
 
-
-func _make_hospital_ambience() -> AudioStreamWAV:
-	var seconds := 8.0
-	var frames := int(SAMPLE_RATE * seconds)
-	var pcm := PackedByteArray()
-	pcm.resize(frames * 2)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 404
-	var drone_a := 0.0
-	var drone_b := 0.0
-	var hum_phase := 0.0
+	var lfo := TAU / seconds
 	for i in frames:
-		hum_phase += TAU * 46.0 / SAMPLE_RATE
-		drone_a = lerpf(drone_a, rng.randf_range(-1.0, 1.0), 0.005)
-		drone_b = lerpf(drone_b, rng.randf_range(-1.0, 1.0), 0.0013)
-		var v := drone_b * 0.28 + drone_a * 0.08 + sin(hum_phase) * 0.05
-		pcm.encode_s16(i * 2, int(clampf(v, -1.0, 1.0) * 32767.0))
+		var t := float(i) / SAMPLE_RATE
+		var pad_a := sin(TAU * 55.0 * t) * (0.62 + 0.38 * sin(lfo * 1.0 * t + 0.4))
+		var pad_b := sin(TAU * 82.0 * t) * (0.55 + 0.45 * sin(lfo * 3.0 * t + 2.1))
+		var pad_c := sin(TAU * 110.0 * t) * (0.70 + 0.30 * sin(lfo * 2.0 * t + 4.0))
+		var breath := sin(TAU * 7.0 * t) * 0.5 + sin(TAU * 5.0 * t) * 0.5
+		var v := pad_a * 0.20 + pad_b * 0.12 + pad_c * 0.07 + breath * 0.02
+		pcm.encode_s16(i * 2, int(clampf(v, -1.0, 1.0) * 32767.0 * 0.9))
 	return _wav_from(pcm, true)
