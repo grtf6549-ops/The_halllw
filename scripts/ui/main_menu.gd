@@ -136,9 +136,7 @@ func _safe_bottom() -> float:
 
 
 func _safe_area() -> Rect2:
-	if DisplayServer.has_feature(DisplayServer.FEATURE_SAFE_AREA):
-		return DisplayServer.get_display_safe_area()
-	return Rect2()
+	return DisplayServer.get_display_safe_area()
 
 
 func _show_toast(msg: String) -> void:
