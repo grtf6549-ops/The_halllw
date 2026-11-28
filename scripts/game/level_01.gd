@@ -3,6 +3,7 @@ extends Node3D
 ## exit key, open the exit door, leave. Built procedurally, Android-friendly.
 
 const MENU_SCENE := "res://scenes/ui/main_menu.tscn"
+const PAUSE_MENU := "res://scenes/ui/pause_menu.tscn"
 
 var player: Player
 var _objective: Label
@@ -11,6 +12,7 @@ var _note_overlay: Control
 var _has_key := false
 var _door_open := false
 var _interactables: Array[Dictionary] = []
+var _pause_panel: Control
 var _ceil_lamp: OmniLight3D
 var _lamp_mat: StandardMaterial3D
 var _time := 0.0
@@ -22,7 +24,7 @@ func _ready() -> void:
 	_build_level()
 	_spawn_player()
 	_build_hud()
-	AudioManager.start_menu_audio()
+	AudioManager.start_ambient()
 
 
 func _build_level() -> void:
@@ -316,36 +318,25 @@ func _leave_level() -> void:
 	var t := create_tween()
 	t.tween_interval(2.4)
 	t.tween_callback(func() -> void:
-		AudioManager.stop_menu_audio()
+		AudioManager.stop_ambient(0.8)
 		SceneLoader.goto_scene(MENU_SCENE))
 
 
 func _open_pause() -> void:
+	if is_instance_valid(_pause_panel):
+		return
 	AudioManager.play_click()
 	GameState.save_game()
+	player.set_physics_process(false)
+	var panel: Control = load(PAUSE_MENU).instantiate()
+	panel.closed.connect(func() -> void:
+		if is_instance_valid(player):
+			player.set_physics_process(true))
 	var layer := get_tree().get_first_node_in_group("level_hud")
 	if layer == null:
-		return
-	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", UIKit.panel_style())
-	panel.set_anchors_preset(Control.PRESET_CENTER)
-	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	panel.grow_vertical = Control.GROW_DIRECTION_BOTH
-	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 14)
-	panel.add_child(vb)
-	vb.add_child(UIKit.make_label(SettingsManager.text("paused"), 26, UIKit.COL_TEXT))
-	var resume := UIKit.make_button(SettingsManager.text("resume"), Vector2(260, 50))
-	resume.pressed.connect(func() -> void:
-		AudioManager.play_click()
-		panel.queue_free())
-	vb.add_child(resume)
-	var menu := UIKit.make_button(SettingsManager.text("main_menu"), Vector2(260, 50))
-	menu.pressed.connect(func() -> void:
-		AudioManager.stop_menu_audio()
-		SceneLoader.goto_scene(MENU_SCENE))
-	vb.add_child(menu)
+		layer = get_tree().root
 	layer.add_child(panel)
+	_pause_panel = panel
 
 
 func _process(delta: float) -> void:
